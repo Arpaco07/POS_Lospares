@@ -132,6 +132,17 @@
       <option value="03">03 · Transferencia</option>
     </select>
 
+    <!-- v9 (26 nov 2026): PROPINA FACTURABLE, a peticion del cliente.
+         Solo aparece si el ticket tiene propina registrada. El monto NO lo
+         escribe el cliente: lo toma factura-timbrar v15 de la base. -->
+    <div id="propBox" class="hide" style="margin-top:14px;border:2px solid var(--oro);background:rgba(212,175,55,.08);border-radius:14px;padding:14px">
+      <label style="display:flex;gap:12px;align-items:flex-start;margin:0;cursor:pointer;color:var(--texto)">
+        <input type="checkbox" id="conPropina" style="width:24px;height:24px;flex:none;margin:2px 0 0;accent-color:#d4af37">
+        <span><span style="font-size:16px;font-weight:800">Incluir la propina en mi factura</span><br>
+        <span style="font-size:13px;font-weight:400;color:var(--tenue)">Se agrega como concepto aparte <b id="propTxt" style="color:var(--oro)">“Propina”</b>, <b>sin IVA</b>. Es la propina registrada en tu ticket.</span></span>
+      </label>
+    </div>
+
     <label>Correo (para enviarte la factura)</label>
     <input id="correo" type="email" placeholder="tucorreo@ejemplo.com" autocomplete="off">
     <button class="btn o" onclick="facturar()">Generar mi factura</button>
@@ -139,7 +150,7 @@
     <div id="msg2"></div>
   </div>
 
-  <div class="pie">Los Pares 84×88 · Tuxtepec, Oaxaca · Facturación electrónica CFDI 4.0<br><span style="font-size:10px">v8 · 18 nov 2026</span></div>
+  <div class="pie">Los Pares 84×88 · Tuxtepec, Oaxaca · Facturación electrónica CFDI 4.0<br><span style="font-size:10px">v9 · 26 nov 2026</span></div>
 </div>
 
 <script>
@@ -165,7 +176,36 @@
   // ========================================================
 
   const $ = (id) => document.getElementById(id);
-  function mostrarDatos(){ if(!validaTicket("msg1")) return; $("paso2").classList.remove("hide"); $("paso2").scrollIntoView({behavior:"smooth"}); }
+  function mostrarDatos(){ if(!validaTicket("msg1")) return; $("paso2").classList.remove("hide"); $("paso2").scrollIntoView({behavior:"smooth"}); buscarPropina(); }
+
+  // ===== v9 (26 nov 2026): ¿el ticket tiene propina registrada? =====
+  //  Solo para mostrar la casilla y el monto. El monto que se timbra NO sale de
+  //  aqui: factura-timbrar v15 lo vuelve a leer de la base, asi que nadie puede
+  //  facturar mas propina de la que registro el cajero.
+  //  Folio normal (L-003385) -> cuenta; folio de parte (L-003428-2) -> subcuenta.
+  let _propina = 0;
+  async function buscarPropina(){
+    _propina = 0; $("propBox").classList.add("hide"); $("conPropina").checked = false;
+    const f = ($("folio").value||"").trim().toUpperCase(), t = parseFloat($("total").value);
+    if(!f || !t) return;
+    const H = { "apikey":KEY, "Authorization":"Bearer "+KEY };
+    try{
+      const parte = /^[A-Z]+-\d+-\d+$/.test(f);
+      const tabla = parte ? "subcuenta" : "cuenta";
+      const campos = parte ? "propina" : "propina,total";
+      const r = await fetch(`${SUPA}/rest/v1/${tabla}?folio=eq.${encodeURIComponent(f)}&select=${campos}&limit=1`, { headers:H });
+      const j = await r.json();
+      const c = Array.isArray(j) ? j[0] : null;
+      if(!c) return;
+      if(!parte && Math.abs(Number(c.total) - t) > 0.05) return;   // el total tiene que coincidir con el ticket
+      const p = Number(c.propina || 0);
+      if(p > 0){
+        _propina = p;
+        $("propTxt").textContent = "“Propina” $" + p.toFixed(2);
+        $("propBox").classList.remove("hide");
+      }
+    }catch(e){ /* sin casilla: la factura sale solo por el consumo */ }
+  }
   function ocultarDatos(){ $("paso2").classList.add("hide"); $("msg2").innerHTML=""; }
   function validaTicket(caja){
     const f=$("folio").value.trim(), t=parseFloat($("total").value);
@@ -291,6 +331,8 @@
     // v4: forma de pago del SAT. Vacio = la que registro la caja.
     const fp = $("forma") ? $("forma").value : "";
     if(fp) url += `&forma=${fp}`;
+    // v9: propina como concepto aparte sin IVA, solo si el cliente marco la casilla
+    if($("conPropina") && $("conPropina").checked && _propina > 0) url += `&propina=1`;
     msg(caja,"ok","Generando tu factura… espera unos segundos ⏳");
     try{
       const r = await fetch(url);
@@ -298,7 +340,10 @@
       if(d.timbrado){
         window._fac = d;
         window._caja = caja;
-        msg(caja,"ok",`✅ <b>¡Factura generada!</b><br>Consumo: $${d.subtotal} + IVA $${d.iva} = <b>$${d.total}</b><br><br>Folio fiscal (UUID):<br><span class="uuid">${d.uuid}</span><br><br><button class="btn d" style="margin-top:6px" onclick="descargarXML()">⬇ Descargar XML</button><button class="btn o" style="margin-top:8px" onclick="descargarPDF()">⬇ Descargar PDF</button><button class="btn g" style="margin-top:8px" onclick="verXML()">👁 Ver / copiar XML</button><div id="envio" style="margin-top:6px"></div>`);
+        const lineaTot = d.propina_timbrada
+          ? `Consumo: $${(Number(d.subtotal) - Number(d.propina_timbrada)).toFixed(2)} + IVA $${d.iva} + Propina (sin IVA) $${d.propina_timbrada} = <b>$${d.total}</b>`
+          : `Consumo: $${d.subtotal} + IVA $${d.iva} = <b>$${d.total}</b>`;
+        msg(caja,"ok",`✅ <b>¡Factura generada!</b><br>${lineaTot}<br><br>Folio fiscal (UUID):<br><span class="uuid">${d.uuid}</span><br><br><button class="btn d" style="margin-top:6px" onclick="descargarXML()">⬇ Descargar XML</button><button class="btn o" style="margin-top:8px" onclick="descargarPDF()">⬇ Descargar PDF</button><button class="btn g" style="margin-top:8px" onclick="verXML()">👁 Ver / copiar XML</button><div id="envio" style="margin-top:6px"></div>`);
         // v3 (30 sep): el correo con el XML ya lo manda el SERVIDOR al timbrar
         // (factura-timbrar v8). Aqui solo avisamos como salio, para no mandar
         // dos correos al cliente.
@@ -432,7 +477,30 @@
   }
 
   // ---- Descargar PDF ----
-  function descargarPDF(){ _genPDF((doc)=>{ doc.save("Factura_"+window._fac.uuid+".pdf"); }); }
+  //  v9: primero se pide al servidor el PDF con el diseño de la casa (el mismo
+  //  que llega por correo: folio, propina, C.P., cadena original del SAT...).
+  //  Si el servidor no contesta, se arma el sencillo aqui en el telefono.
+  async function descargarPDF(){
+    const d = window._fac; if(!d) return;
+    try{
+      const r = await fetch(FN_RE, {
+        method:"POST",
+        headers:{ "Content-Type":"application/json", "apikey":KEY, "Authorization":"Bearer "+KEY },
+        body: JSON.stringify({ uuid:d.uuid, solo_archivos:true })
+      });
+      const j = await r.json();
+      if(j && j.ok && j.pdf_base64){
+        const bin = atob(j.pdf_base64); const arr = new Uint8Array(bin.length);
+        for(let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([arr], {type:"application/pdf"}));
+        const a = document.createElement("a"); a.href = url; a.download = "Factura_"+d.uuid+".pdf";
+        document.body.appendChild(a); a.click();
+        setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 4000);
+        return;
+      }
+    }catch(e){ /* cae al PDF sencillo */ }
+    _genPDF((doc)=>{ doc.save("Factura_"+d.uuid+".pdf"); });
+  }
 
   // v5 (1 oct): se quito el envio desde el navegador. Desde `factura-timbrar`
   // v10 el CORREO LO MANDA EL SERVIDOR al timbrar, con el XML y el PDF
