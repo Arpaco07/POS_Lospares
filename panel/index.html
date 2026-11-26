@@ -223,7 +223,7 @@
   const LOCAL_LLAVE="sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
   const LOCAL_IP_URL="http://192.168.88.254:8080";   /* IP directa: funciona SIN internet */
 </script>
-<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.11-pendientes</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
+<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.12-propina</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
 <nav id="nav" style="display:none">
   <button data-v="monitor" onclick="irA('monitor')">📊 Monitor</button>
   <button data-v="llevar" onclick="irA('llevar')">🛍 Para llevar</button>
@@ -1650,10 +1650,13 @@ async function pintarFactura(){
       <div class="tenue" style="font-size:13px;margin-bottom:8px">Los precios van <b>con IVA incluido</b>, igual que como se cobran en caja.</div>
       <div id="fmCon"></div>
       <button onclick="fmAgregar()" style="background:var(--gris);color:var(--texto);border:1px solid var(--gris2);border-radius:9px;padding:9px 14px;font-weight:700;margin-top:8px">+ Agregar renglón</button>
+      <button onclick="fmAgregar(true)" style="background:var(--gris);color:var(--oro);border:1px solid var(--oro2);border-radius:9px;padding:9px 14px;font-weight:700;margin-top:8px">+ Agregar propina (sin IVA)</button>
+      <div class="tenue" style="font-size:12px;margin-top:6px">La propina solo se factura <b>si el cliente la pide</b>, y va como renglón aparte <b>sin IVA</b> (criterio de la contadora). Pon la propina que quedó registrada en su ticket.</div>
 
       <div style="background:var(--negro);border-radius:11px;padding:12px;margin-top:12px">
         <div style="display:flex;justify-content:space-between;font-size:14px;color:var(--tenue)"><span>Subtotal</span><span id="fmSub">$0.00</span></div>
         <div style="display:flex;justify-content:space-between;font-size:14px;color:var(--tenue)"><span>IVA 16%</span><span id="fmIva">$0.00</span></div>
+        <div id="fmPropFila" style="display:none;justify-content:space-between;font-size:14px;color:var(--tenue)"><span>Propina (sin IVA, incluida en el subtotal)</span><span id="fmProp">$0.00</span></div>
         <div style="display:flex;justify-content:space-between;font-size:20px;font-weight:900;color:var(--oro);border-top:1px solid var(--gris2);margin-top:7px;padding-top:8px"><span>TOTAL</span><span id="fmTot">$0.00</span></div>
       </div>
 
@@ -1806,25 +1809,30 @@ window.fmToggle=()=>{
   $("fmAbrir").textContent = abierto?'➕ Nueva factura manual':'✕ Cerrar factura manual';
   if(!abierto && !$("fmCon").children.length) fmAgregar();
 };
-window.fmAgregar=()=>{
+/* v6.12-propina (26 nov 2026): fmAgregar(true) agrega un renglon de PROPINA
+   SIN IVA (factura-manual v3 lo timbra como ObjetoImp 01, clave 01010101).
+   Los renglones normales funcionan exactamente igual que antes. */
+window.fmAgregar=(sinIva)=>{
+  sinIva = sinIva===true;
   _fmN++; const i=_fmN;
   const inp='width:100%;padding:9px;border:1px solid var(--gris2);border-radius:8px;background:var(--gris);color:var(--texto);font-size:14px;font-family:inherit';
   const d=document.createElement('div');
   d.id='fmc'+i;
-  d.style.cssText='border:1px solid var(--gris2);border-radius:10px;padding:10px;margin-top:8px;background:var(--gris)';
+  d.dataset.siniva = sinIva?'1':'0';
+  d.style.cssText='border:1px solid '+(sinIva?'var(--oro2)':'var(--gris2)')+';border-radius:10px;padding:10px;margin-top:8px;background:var(--gris)';
   d.innerHTML=
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">'+
-      '<span class="tenue" style="font-size:12px;font-weight:800">RENGLÓN</span>'+
+      '<span class="tenue" style="font-size:12px;font-weight:800'+(sinIva?';color:var(--oro)':'')+'">'+(sinIva?'PROPINA · SIN IVA':'RENGLÓN')+'</span>'+
       '<button onclick="fmQuitar('+i+')" style="color:var(--rojo);font-size:13px;font-weight:800">Quitar</button></div>'+
-    '<input id="fmd'+i+'" style="'+inp+'" placeholder="Descripción — ej. Evento 15 de septiembre, salón privado" oninput="fmCalc()">'+
+    '<input id="fmd'+i+'" style="'+inp+'" '+(sinIva?'value="Propina" ':'')+'placeholder="Descripción — ej. Evento 15 de septiembre, salón privado" oninput="fmCalc()">'+
     '<div style="display:grid;grid-template-columns:70px 1fr 1fr;gap:6px;margin-top:6px">'+
       '<div><label class="tenue" style="font-size:11px">Cant.</label><input id="fmq'+i+'" value="1" inputmode="decimal" style="'+inp+'" oninput="fmCalc()"></div>'+
-      '<div><label class="tenue" style="font-size:11px">Precio c/IVA</label><input id="fmp'+i+'" inputmode="decimal" style="'+inp+'" placeholder="0.00" oninput="fmCalc()"></div>'+
+      '<div><label class="tenue" style="font-size:11px">'+(sinIva?'Monto (sin IVA)':'Precio c/IVA')+'</label><input id="fmp'+i+'" inputmode="decimal" style="'+inp+'" placeholder="0.00" oninput="fmCalc()"></div>'+
       '<div><label class="tenue" style="font-size:11px">Importe</label><input id="fmi'+i+'" readonly style="'+inp+';font-weight:800;color:var(--oro)"></div>'+
     '</div>'+
     '<div class="tenue" style="font-size:11px;margin-top:6px;text-decoration:underline;cursor:pointer" onclick="document.getElementById(\'fma'+i+'\').style.display=(document.getElementById(\'fma'+i+'\').style.display===\'none\'?\'grid\':\'none\')">Cambiar clave del SAT</div>'+
     '<div id="fma'+i+'" style="display:none;grid-template-columns:1fr 1fr;gap:6px;margin-top:5px">'+
-      '<div><label class="tenue" style="font-size:11px">Clave SAT</label><input id="fmk'+i+'" value="90101500" style="'+inp+'"></div>'+
+      '<div><label class="tenue" style="font-size:11px">Clave SAT</label><input id="fmk'+i+'" value="'+(sinIva?'01010101':'90101500')+'" style="'+inp+'"></div>'+
       '<div><label class="tenue" style="font-size:11px">Unidad</label><input id="fmu'+i+'" value="E48" style="'+inp+'"></div>'+
     '</div>';
   $("fmCon").appendChild(d); fmCalc();
@@ -1834,15 +1842,19 @@ window._fmFilas=()=>Array.from($("fmCon").children).map(d=>{
   const i=d.id.replace('fmc','');
   const cant=parseFloat(($("fmq"+i).value||'').replace(/,/g,''))||0;
   const prec=parseFloat(($("fmp"+i).value||'').replace(/,/g,''))||0;
+  const sinIva = d.dataset.siniva==='1';
   return {i:i,desc:($("fmd"+i).value||'').trim(),cant:cant,precio:prec,
-          clave:($("fmk"+i).value||'90101500').trim(),unidad:($("fmu"+i).value||'E48').trim(),
-          conIva:Math.round(cant*prec*100)/100};
+          clave:($("fmk"+i).value||(sinIva?'01010101':'90101500')).trim(),unidad:($("fmu"+i).value||'E48').trim(),
+          conIva:Math.round(cant*prec*100)/100, sinIva:sinIva};
 });
 window.fmCalc=()=>{
-  let t=0;
-  for(const f of _fmFilas()){ $("fmi"+f.i).value = f.conIva? _fmMoney(f.conIva):''; t+=f.conIva; }
-  t=Math.round(t*100)/100; const sub=Math.round((t/1.16)*100)/100;
-  $("fmSub").textContent=_fmMoney(sub); $("fmIva").textContent=_fmMoney(Math.round((t-sub)*100)/100); $("fmTot").textContent=_fmMoney(t);
+  let t=0, p=0;
+  for(const f of _fmFilas()){ $("fmi"+f.i).value = f.conIva? _fmMoney(f.conIva):''; if(f.sinIva) p+=f.conIva; else t+=f.conIva; }
+  // t = renglones con IVA (precio con IVA incluido); p = propina sin IVA
+  t=Math.round(t*100)/100; p=Math.round(p*100)/100;
+  const base=Math.round((t/1.16)*100)/100, iva=Math.round((t-base)*100)/100;
+  $("fmSub").textContent=_fmMoney(base+p); $("fmIva").textContent=_fmMoney(iva); $("fmTot").textContent=_fmMoney(t+p);
+  if($("fmPropFila")){ $("fmPropFila").style.display = p>0?'flex':'none'; $("fmProp").textContent=_fmMoney(p); }
 };
 window.fmTimbrar=async()=>{
   const fs=_fmFilas().filter(f=>f.desc&&f.cant>0&&f.precio>0);
@@ -1863,7 +1875,9 @@ window.fmTimbrar=async()=>{
         cp:($("fmCp").value||'').trim(),uso:$("fmUso").value,correo:($("fmCorreo").value||'').trim(),
         forma:$("fmForma").value,metodo:$("fmMetodo").value,
         capturo:(state.admin&&state.admin.nombre)||'',
-        conceptos:fs.map(f=>({desc:f.desc,cant:f.cant,precio:f.precio,clave:f.clave,unidad:f.unidad}))})});
+        conceptos:fs.map(f=>(f.sinIva
+          ? {desc:f.desc,cant:f.cant,precio:f.precio,clave:f.clave,unidad:f.unidad,sin_iva:true}
+          : {desc:f.desc,cant:f.cant,precio:f.precio,clave:f.clave,unidad:f.unidad}))})});
     const d=await r.json();
     if(d.ya_facturado){ $("fmMsg").innerHTML='<div class="aviso" style="margin-top:10px">'+esc(d.motivo||'')+'<br>UUID: <b>'+esc(d.uuid||'')+'</b></div>'; $("fmBtn").disabled=false; return; }
     if(!d.timbrado){ $("fmMsg").innerHTML='<div class="aviso err" style="margin-top:10px">No se pudo timbrar.<br>'+esc(d.motivo||d.mensaje_error||d.error||'Revisa los datos fiscales.')+'</div>'; $("fmBtn").disabled=false; _fmOp=null; return; }
