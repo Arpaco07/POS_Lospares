@@ -223,7 +223,7 @@
   const LOCAL_LLAVE="sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
   const LOCAL_IP_URL="http://192.168.88.254:8080";   /* IP directa: funciona SIN internet */
 </script>
-<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.12-propina</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
+<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.13-pin</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
 <nav id="nav" style="display:none">
   <button data-v="monitor" onclick="irA('monitor')">📊 Monitor</button>
   <button data-v="llevar" onclick="irA('llevar')">🛍 Para llevar</button>
@@ -1412,7 +1412,9 @@ window.reactivarProd=async(id)=>{ if(!confirm("¿Reactivar este platillo? Volver
 window.eliminarProd=async(id)=>{
   const p=(window._prods||[]).find(x=>x.id===id); const nom=p?p.nombre:'';
   if(!confirm(`¿ELIMINAR "${nom}"?\n\n• Si NUNCA se ha vendido: se borra por completo.\n• Si YA tiene ventas: NO se borra (rompería cortes/reportes), se OCULTA.\n\n¿Continuar?`))return;
-  const clave=state.admin?state.admin.clave:null;
+  /* v6.13-pin (27 nov): se manda el PIN con el que se entro, no la clave.
+     La clave ('CARLA') se adivina; el PIN lo valida la base con crypt. */
+  const clave=state.pin||null;
   try{ const r=await sb.rpc("eliminar_producto",{p_producto_id:id,p_admin_clave:clave}); if(r.error)throw r.error;
     okmsg(r.data==='ELIMINADO'?"Platillo eliminado ✓":"Ese platillo ya tenía ventas: se ocultó (no se borra para no romper el historial).");
     pintarMenu();
@@ -2014,7 +2016,7 @@ window.feDoCancel=async(id)=>{
   try{
     let url=`${_FE_CANCELAR}?uuid=${encodeURIComponent(x.uuid_cfdi)}&motivo=${mot}`;
     if(mot==='01')url+=`&folio_sustitucion=${encodeURIComponent(sust)}`;
-    const r=await fetch(url); const d=await r.json();
+    const r=await fetch(url,{headers:{'x-admin-pin':state.pin||''}}); const d=await r.json();   /* v6.13-pin: factura-cancelar v4 valida el PIN en el servidor */
     if(d.cancelada){ $("feRes").innerHTML='<div class="aviso ok">✓ '+esc(d.estatus_cancelacion||'Cancelada')+'</div>'; okmsg("Factura cancelada ✓"); setTimeout(()=>{feCerrar();cargarFacEmitidas();},1200); }
     else{ $("feRes").innerHTML='<div class="aviso err">✕ '+esc(d.error||d.estatus_cancelacion||d.mensaje_error||'No se pudo cancelar')+'<br><span class="tenue">Si es &gt; $1,000 con RFC de cliente, el SAT puede pedir aceptación del receptor.</span></div>'; }
   }catch(e){ $("feRes").innerHTML='<div class="aviso err">Error de conexión: '+esc(e.message||e)+'</div>'; }
@@ -2838,9 +2840,9 @@ window.reabrirCuentaP=async(id)=>{
   const pin = await _permisoReabrirPasada(id);
   if(pin===null) return;                             // se arrepintió o no dio PIN
   if(!confirm(await _avisoReabrir(id)))return;
-  /* Con PIN se manda el PIN (lo valida _exigir_admin con crypt); sin PIN, la
-     clave de siempre. Pendiente 🟡 de DECISIONES: reabrir mandaba la clave. */
-  const clave  = pin || state.admin.clave;
+  /* Con PIN extra se manda ese PIN; si no se pidio, el PIN con el que se
+     entro al Panel. v6.13-pin (27 nov): ya NUNCA la clave. */
+  const clave  = pin || state.pin;
   const motivo = pin ? ("FORZADO: cuenta del " + _fdia(f) + " reabierta en dia posterior — revisar doble conteo en el corte")
                      : "correccion";
   try{const r=await sb.rpc("reabrir_cuenta",{p_cuenta:id,p_admin_clave:clave,p_motivo:motivo});if(r.error)throw r.error;
@@ -2857,7 +2859,13 @@ window.anularCuentaP=async(id)=>{ cerrarModal(); await cancelarCuentaVentana(id,
         (/print/ticket, el mismo camino del comandero). Si el asistente no
         contesta (estas fuera del restaurante o esta apagado), cae a la
         impresion del navegador en 80mm. */
-function _printUrlCaja(){ return "https://pos.lospares.com/print"; }
+/* v6.13-pin: igual que el comandero. Abierto por IP (sin internet) va directo
+   al asistente en la HP; abierto por nombre, por pos.lospares.com/print. */
+function _printUrlCaja(){
+  const h=(location.hostname||"").toLowerCase();
+  if(h.indexOf("192.168.")===0||h==="localhost"||h==="127.0.0.1") return "http://192.168.88.254:9110";
+  return "https://pos.lospares.com/print";
+}
 /* 3 oct: un solo lugar que arma el ticket. Lo usan dos botones:
    - verTicketP()        -> solo lo muestra en pantalla (no imprime, no toca nada)
    - reimprimirTicketP() -> lo manda a la impresora de CAJA
@@ -3375,7 +3383,7 @@ window._confirmarRevisado=async(turno)=>{
 
     /* El PIN con el que entró al Panel es el camino limpio del módulo 69.
        Si por lo que sea no lo tenemos, se manda la clave como lo demás. */
-    const llave = state.pin || (state.admin && state.admin.clave) || '';
+    const llave = state.pin || '';   /* v6.13-pin: sin respaldo por clave */
 
     const r=await sb.rpc("dar_por_revisado",{
       p_turno:Number(turno), p_nota:(nota||'sin nota'), p_admin_clave:llave });
@@ -4509,7 +4517,7 @@ window.guardarClienteNuevoP=async()=>{
     const extra={};
     if($("clfPro").checked) extra.p_acepta_promos=true;
     const notas=($("clfNot").value||'').trim(); if(notas) extra.p_notas=notas;
-    if(idNuevo&&Object.keys(extra).length){ await sb.rpc("actualizar_comensal",{p_id:idNuevo,p_admin_clave:state.admin.clave,...extra}); }
+    if(idNuevo&&Object.keys(extra).length){ await sb.rpc("actualizar_comensal",{p_id:idNuevo,p_admin_clave:state.pin,...extra}); }
     clCerrar(); okmsg('Cliente guardado ✓'); pintarClientes();
   }catch(e){ err('No se pudo guardar el cliente.',e); }
 };
@@ -4524,7 +4532,7 @@ window.guardarClienteP=async(id)=>{
   if(cel&&cel.length<10){ alert('El celular debe tener 10 dígitos, o déjalo vacío.'); return; }
   const dia=parseInt($("clfDia").value,10), mes=parseInt($("clfMes").value,10);
   try{
-    const r=await sb.rpc("actualizar_comensal",{p_id:id,p_admin_clave:state.admin.clave,
+    const r=await sb.rpc("actualizar_comensal",{p_id:id,p_admin_clave:state.pin,
       p_nombre:nom||null,p_celular:cel||null,p_correo:($("clfCor").value||'').trim()||null,
       p_cumple_dia:isNaN(dia)?null:dia,p_cumple_mes:isNaN(mes)?null:mes,
       p_acepta_promos:$("clfPro").checked,p_notas:($("clfNot").value||'').trim()||null,p_activo:$("clfAct").checked});

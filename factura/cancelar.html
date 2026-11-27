@@ -142,6 +142,7 @@ const sb = supabase.createClient(NUBE_URL, NUBE_KEY);
 const FN_CANCELAR = NUBE_URL + "/functions/v1/factura-cancelar";
 
 let ADMIN = null;
+let PIN_ADMIN = "";   /* v2-pin (27 nov): factura-cancelar v4 valida este PIN en el servidor */
 let FACTURAS = [];
 let sel = null;      // factura elegida para cancelar
 let motivo = "02";
@@ -164,6 +165,7 @@ async function entrar(){
     const u = data[0];
     if(!(u.es_admin || u.rol==='ADMIN')){ $("pinErr").textContent="Solo administrador puede cancelar facturas"; return; }
     ADMIN = u;
+    PIN_ADMIN = pin;
     $("login").style.display="none";
     $("app").style.display="block";
     $("who").textContent = u.nombre || "Admin";
@@ -254,7 +256,7 @@ async function confirmar(){
   try{
     let url = `${FN_CANCELAR}?uuid=${encodeURIComponent(sel.uuid_cfdi)}&motivo=${motivo}`;
     if(motivo==='01') url += `&folio_sustitucion=${encodeURIComponent(($("sust").value||"").trim())}`;
-    const r = await fetch(url);
+    const r = await fetch(url, { headers: { "x-admin-pin": PIN_ADMIN } });
     const d = await r.json();
     if(d.cancelada){
       $("res").innerHTML = `<span class="ok">✓ ${esc(d.estatus_cancelacion||"Cancelación aceptada")} (estatus ${esc(d.estatus_uuid||"")}).</span>`;
