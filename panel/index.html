@@ -223,7 +223,7 @@
   const LOCAL_LLAVE="sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
   const LOCAL_IP_URL="http://192.168.88.254:8080";   /* IP directa: funciona SIN internet */
 </script>
-<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.13-pin</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
+<header><span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span><span class="tag">PANEL</span><span class="ver" title="Version del Panel">v6.14-rls</span> <span id="modo"></span> <span id="latido" title="Estado del espejo local ↔ nube"></span><span class="ctx" id="ctx"></span></header>
 <nav id="nav" style="display:none">
   <button data-v="monitor" onclick="irA('monitor')">📊 Monitor</button>
   <button data-v="llevar" onclick="irA('llevar')">🛍 Para llevar</button>
@@ -1768,9 +1768,14 @@ window.cargarFacEmitidas=async()=>{
   const cont=$("facEmitidas"); if(!cont)return;
   cont.innerHTML='<div class="cargando">Cargando facturas…</div>';
   try{
-    const {data,error}=await _nubeFE().from("factura_emitida")
-      .select("id,uuid_cfdi,folio_ticket,tipo,rfc_receptor,nombre_receptor,subtotal,iva,total,estado,timbrada_en,correo,correo_resultado,manual,capturo")
-      .order("timbrada_en",{ascending:false}).limit(300);
+    /* v6.14-rls (27 nov): la lista sale de facturas_emitidas_lista con el PIN
+       (la tabla se cierra a la llave publica, modulo 106). Si la funcion aun
+       no existiera, se lee la tabla como antes. */
+    const COLS="id,uuid_cfdi,folio_ticket,tipo,rfc_receptor,nombre_receptor,subtotal,iva,total,estado,timbrada_en,correo,correo_resultado,manual,capturo";
+    let {data,error}=await _nubeFE().rpc("facturas_emitidas_lista",{p_pin:state.pin||"",p_limite:300}).select(COLS);
+    if(error && /facturas_emitidas_lista|PGRST202|schema cache/i.test((error.message||"")+(error.code||""))){
+      ({data,error}=await _nubeFE().from("factura_emitida").select(COLS).order("timbrada_en",{ascending:false}).limit(300));
+    }
     if(error)throw error;
     _feData=data||[]; pintarFacEmitidas();
   }catch(e){ cont.innerHTML='<div class="aviso err">No se pudieron cargar las facturas: '+esc(e.message||e)+'</div>'; }

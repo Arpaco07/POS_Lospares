@@ -177,8 +177,12 @@ async function entrar(){
 async function cargar(){
   $("lista").innerHTML = '<div class="vacio">Cargando facturas…</div>';
   try{
-    const { data, error } = await sb.from("factura_emitida")
-      .select("*").order("timbrada_en",{ascending:false}).limit(500);
+    /* v3-rls (27 nov): con el PIN, por facturas_emitidas_lista (la tabla se
+       cierra a la llave publica, modulo 106). Si la funcion no existiera, como antes. */
+    let { data, error } = await sb.rpc("facturas_emitidas_lista",{ p_pin: PIN_ADMIN, p_limite: 500 });
+    if(error && /facturas_emitidas_lista|PGRST202|schema cache/i.test((error.message||"")+(error.code||""))){
+      ({ data, error } = await sb.from("factura_emitida").select("*").order("timbrada_en",{ascending:false}).limit(500));
+    }
     if(error) throw error;
     FACTURAS = data||[];
     pintar();
