@@ -2,7 +2,7 @@
   "id": "lospares-comandero",
   "name": "Comandero Los Pares",
   "short_name": "Comandero",
-  "start_url": "/POS_Lospares/inicio/comandero.html",
+  "start_url": "./comandero.html",
   "scope": "/POS_Lospares/inicio/",
   "display": "standalone",
   "orientation": "portrait",
