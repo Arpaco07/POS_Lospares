@@ -208,7 +208,7 @@
 </script>
 <header>
   <button class="volver" id="btnVolver" style="display:none">‹ Atrás</button>
-  <span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span> <span id="modo"></span><span class="ver" title="Version del comandero">v14-cancela</span>
+  <span class="marca">Los <b>Pares</b><i class="mnum">84×88</i></span> <span id="modo"></span><span class="ver" title="Version del comandero">v14.2-admin</span>
   <span class="ctx" id="ctx"></span>
   <button class="volver" id="btnPropina" title="Ver cuánto llevas de propina en este turno" style="display:none;margin-left:auto">💵 Propina</button><button class="volver" id="btnRefrescar" title="Actualizar menú" style="display:none">🔄 Menú</button>
 </header>
@@ -1061,7 +1061,11 @@ window.quitarLinea=async(id,estado,nombre)=>{
       const l=await lineasCuenta(); if(l.length) verCuentaEditable(); else cerrarModal();
     }catch(e){err("No se pudo quitar.",e);}
   } else {
-    /* v14-cancela (1 nov) — YA NO PIDE PIN DE ADMINISTRADOR.
+    /* v14.2-admin (11 dic): REGRESA EL PIN DE ADMINISTRADOR para lo ya enviado.
+       Regla de Arturo: "ya enviado nada de cancela, mas que Carla o Arturo".
+       La base (modulo 108) lo exige; aqui solo se pide el PIN correcto.
+       ---- historia ----
+       v14-cancela (1 nov) — YA NO PIDE PIN DE ADMINISTRADOR.
        Antes este boton exigia un admin EN ESE MOMENTO, y Carla no siempre
        esta. Entonces los meseros usaban el boton de junto (pasar el cargo a
        otra cuenta) y abrian una mesa inventada: se encontraron CINCO nombres
@@ -1127,7 +1131,7 @@ window.quitarEnviado=(id,nombre)=>{
     `<button class="op" style="background:${m[2]};color:#fff" onclick="qeMotivo(${id},'${m[0]}','${esc(nombre)}')">${m[1]}</button>`
   ).join("");
   $("modal").innerHTML=`<h3>Quitar ${esc(nombre)}</h3>
-    <p class="tenue">Ya salió a cocina o barra. Sale de la cuenta <b>ahora mismo</b> y Carla lo revisa después. ¿Qué pasó?</p>
+    <p class="tenue">Ya salió a cocina o barra. <b>Solo Carla o Arturo</b> lo pueden quitar, con su PIN. ¿Qué pasó?</p>
     ${bts}
     <button class="op" style="text-align:center" onclick="verCuentaEditable()">‹ Regresar</button>`;
   $("modalBg").classList.add("on");
@@ -1138,13 +1142,13 @@ window.qeMotivo=async(id,motivo,nombre)=>{
     nota=await pedirTexto("¿Qué pasó?","en pocas palabras");
     if(nota===null) return quitarEnviado(id,nombre);
   }
-  const pin=await pedirPin("Tu PIN","para quitar "+nombre);
+  const pin=await pedirPin("PIN de Carla o Arturo","para quitar "+nombre);
   if(!pin) return quitarEnviado(id,nombre);
   try{
     const r=await sb.rpc("pedir_cancelacion",{p_linea:id,p_pin:pin,p_motivo:motivo,p_nota:nota});
     if(r.error) throw r.error;
     await refrescarTotal();
-    flash("Quitado ✓ — queda para que Carla lo revise");
+    flash("Quitado ✓ — autorizó "+((r.data&&r.data.quien)||"admin"));
     const l=await lineasCuenta(); if(l.length) verCuentaEditable(); else cerrarModal();
   }catch(e){ err("No se pudo quitar.",e); }
 };
